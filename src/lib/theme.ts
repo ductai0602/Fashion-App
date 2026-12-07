@@ -1,4 +1,4 @@
-export const BRAND_NAME = 'Ananas'; // đổi thành tên thương hiệu của bạn
+export const BRAND_NAME = 'Fashion'; // đổi thành tên thương hiệu của bạn
 export const FREE_SHIP_FROM = 900000;
 export const SHIPPING_FEE = 30000;
 
@@ -43,3 +43,13 @@ export const ORDER_STATUS_LABEL = {
   done: 'Hoàn tất',
   cancelled: 'Đã huỷ',
 } as const;
+
+// ---- Header & mega menu ----
+export const HEADER_H = 112; // chiều cao header trên màn hình rộng (px)
+export const MENU_BG = '#4a4a4a'; // nền ô menu thả xuống
+export const MENU_CLOSE_DELAY = 200; // ms chờ trước khi đóng menu khi chuột rời đi
+
+// ---- Danh sách sản phẩm ----
+export const PAGE_SIZE = 20; // mỗi lần tải 20 sản phẩm; cuộn gần hết thì tải thêm 20 sản phẩm nữa
+export const END_THRESHOLD = 600; // còn cách cuối trang bao nhiêu px thì bắt đầu tải thêm
+export const BACK_TO_TOP_AFTER = 400; // cuộn xuống quá bao nhiêu px thì hiện nút lên đầu trang

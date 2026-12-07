@@ -1,4 +1,4 @@
-# Shoe Store — Expo (iOS / Android / Web) + Supabase
+# Fashion — Expo (iOS / Android / Web) + Supabase
 
 Ứng dụng thương mại điện tử đa nền tảng, giao diện lấy cảm hứng từ ananas.vn.
 Một mã nguồn Expo Router + React Native Web chạy trên web, iOS và Android.
