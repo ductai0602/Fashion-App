@@ -9,6 +9,7 @@ export type ProductFilter = {
   status?: string;
   q?: string;
   limit?: number;
+  offset?: number; // bỏ qua bấy nhiêu sản phẩm đầu (dùng để phân trang)
 };
 
 let local: Product[] = [...SEED_PRODUCTS];
@@ -26,15 +27,19 @@ function matchLocal(p: Product, f: ProductFilter) {
 export async function listProducts(f: ProductFilter = {}): Promise<Product[]> {
   if (!supabase) {
     const out = local.filter((p) => matchLocal(p, f));
-    return f.limit ? out.slice(0, f.limit) : out;
+    const from = f.offset ?? 0;
+    return f.limit ? out.slice(from, from + f.limit) : out.slice(from);
   }
-  let q = supabase.from('products').select('*').eq('is_active', true).order('created_at', { ascending: false });
+  let q = supabase.from('products').select('*').eq('is_active', true).order('created_at', { ascending: false }).order('id');
   if (f.gender && f.gender !== 'all') q = q.in('gender', [f.gender, 'all']);
   if (f.category) q = q.eq('category', f.category);
   if (f.status === 'sale') q = q.or('status.eq.sale,sale_price.not.is.null');
   else if (f.status) q = q.eq('status', f.status);
   if (f.q) q = q.ilike('name', `%${f.q.replace(/[%,]/g, ' ')}%`);
-  if (f.limit) q = q.limit(f.limit);
+  if (f.limit) {
+    const from = f.offset ?? 0;
+    q = q.range(from, from + f.limit - 1);
+  }
   const { data, error } = await q;
   if (error) throw error;
   return (data ?? []) as Product[];

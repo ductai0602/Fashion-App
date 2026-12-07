@@ -1,24 +1,42 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Link } from 'expo-router';
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useRef } from 'react';
+import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { effectivePrice, money } from '../lib/format';
 import { C, STATUS_LABEL } from '../lib/theme';
 import { useFavorites } from '../store/favorites';
 import { Product } from '../types';
 import ProductImage from './ProductImage';
 
+const HOVER_MS = 300; // thời gian hiệu ứng đổi ảnh khi rê chuột
+const ZOOM = 1.06; // phóng to nhẹ khi sản phẩm chỉ có 1 ảnh
+
 export default function ProductCard({ product }: { product: Product }) {
   const fav = useFavorites();
   const liked = fav.has(product.id);
   const price = effectivePrice(product);
   const onSale = price < product.price;
+
+  const hasSecond = product.images.length > 1;
+  const t = useRef(new Animated.Value(0)).current; // 0 = bình thường, 1 = đang rê chuột
+  const hover = (to: number) =>
+    Animated.timing(t, { toValue: to, duration: HOVER_MS, easing: Easing.out(Easing.quad), useNativeDriver: Platform.OS !== 'web' }).start();
+
   return (
     <View style={{ flex: 1 }}>
       <Link href={{ pathname: '/products/[id]', params: { id: product.id } }} asChild>
-        <Pressable>
-          <View>
-            <ProductImage uri={product.images[0]} label={product.name} />
+        <Pressable onHoverIn={() => hover(1)} onHoverOut={() => hover(0)}>
+          <View style={s.imgBox}>
+            {/* Ảnh chính: phóng to nhẹ khi rê chuột */}
+            <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ scale: t.interpolate({ inputRange: [0, 1], outputRange: [1, hasSecond ? 1 : ZOOM] }) }] }]}>
+              <ProductImage uri={product.images[0]} label={product.name} square={false} style={StyleSheet.absoluteFill} />
+            </Animated.View>
+            {/* Ảnh thứ hai: hiện dần đè lên ảnh chính */}
+            {hasSecond ? (
+              <Animated.View style={[StyleSheet.absoluteFill, { opacity: t }]}>
+                <ProductImage uri={product.images[1]} label={product.name} square={false} style={StyleSheet.absoluteFill} />
+              </Animated.View>
+            ) : null}
             {product.status !== 'in_stock' || onSale ? (
               <View style={s.badge}>
                 <Text style={s.badgeText}>{onSale ? 'SALE' : STATUS_LABEL[product.status]}</Text>
@@ -42,6 +60,7 @@ export default function ProductCard({ product }: { product: Product }) {
 }
 
 const s = StyleSheet.create({
+  imgBox: { aspectRatio: 1, overflow: 'hidden', backgroundColor: C.tile },
   badge: { position: 'absolute', top: 10, left: 10, backgroundColor: C.orange, paddingHorizontal: 8, paddingVertical: 3 },
   badgeText: { color: C.white, fontSize: 11, fontWeight: '800' },
   name: { marginTop: 10, fontSize: 14, fontWeight: '700', color: C.black, minHeight: 36 },

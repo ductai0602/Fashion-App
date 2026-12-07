@@ -1,9 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ProductGrid } from '../../components/ProductCard';
 import { Container, Empty, Loading, Page } from '../../components/ui';
-import { C, CATEGORIES, STATUS_LABEL } from '../../lib/theme';
+import { C, CATEGORIES, PAGE_SIZE, STATUS_LABEL } from '../../lib/theme';
 import { useBreakpoint } from '../../lib/useBreakpoint';
 import { listProducts } from '../../services/productService';
 import { Product } from '../../types';
@@ -17,17 +17,58 @@ export default function Catalog() {
   const { gender, category, status, q } = params;
   const [products, setProducts] = useState<Product[] | null>(null);
   const [err, setErr] = useState('');
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const reqId = useRef(0); // số thứ tự yêu cầu: bỏ qua kết quả của yêu cầu cũ khi đổi bộ lọc
+  const busy = useRef(false);
 
+  // Tải trang đầu tiên mỗi khi đổi bộ lọc
   useEffect(() => {
+    const id = ++reqId.current;
+    busy.current = false;
+    setLoadingMore(false);
     setProducts(null);
     setErr('');
-    listProducts({ gender, category, status, q })
-      .then(setProducts)
+    setHasMore(false);
+    listProducts({ gender, category, status, q, limit: PAGE_SIZE, offset: 0 })
+      .then((r) => {
+        if (id !== reqId.current) return;
+        setProducts(r);
+        setHasMore(r.length === PAGE_SIZE);
+      })
       .catch((e: Error) => {
+        if (id !== reqId.current) return;
         setErr(e.message);
         setProducts([]);
       });
   }, [gender, category, status, q]);
+
+  // Tải thêm PAGE_SIZE sản phẩm tiếp theo (được gọi khi cuộn gần cuối trang)
+  const loadMore = useCallback(() => {
+    if (busy.current || !hasMore || products === null) return;
+    busy.current = true;
+    setLoadingMore(true);
+    const id = reqId.current;
+    listProducts({ gender, category, status, q, limit: PAGE_SIZE, offset: products.length })
+      .then((r) => {
+        if (id !== reqId.current) return;
+        setProducts((prev) => {
+          const seen = new Set((prev ?? []).map((p) => p.id));
+          return [...(prev ?? []), ...r.filter((p) => !seen.has(p.id))];
+        });
+        setHasMore(r.length === PAGE_SIZE);
+      })
+      .catch((e: Error) => {
+        if (id !== reqId.current) return;
+        setErr(e.message);
+        setHasMore(false);
+      })
+      .finally(() => {
+        if (id !== reqId.current) return;
+        busy.current = false;
+        setLoadingMore(false);
+      });
+  }, [gender, category, status, q, hasMore, products]);
 
   const go = (next: Partial<typeof params>) => {
     const merged: Record<string, string | undefined> = { gender, category, status, q, ...next };
@@ -72,7 +113,7 @@ export default function Catalog() {
   );
 
   return (
-    <Page>
+    <Page onEndReached={loadMore}>
       <Container style={{ marginTop: 32, flexDirection: wide ? 'row' : 'column' }}>
         {sidebar}
         <View style={{ flex: 1 }}>
@@ -87,7 +128,13 @@ export default function Catalog() {
           ) : products.length === 0 ? (
             <Empty text="Không có sản phẩm phù hợp." />
           ) : (
-            <ProductGrid products={products} cols={wide ? 3 : 2} />
+            <>
+              <ProductGrid products={products} cols={wide ? 3 : 2} />
+              {loadingMore ? <Loading /> : null}
+              {!hasMore && products.length > PAGE_SIZE ? (
+                <Text style={{ textAlign: 'center', color: C.muted, marginVertical: 12 }}>Đã hiển thị tất cả {products.length} sản phẩm</Text>
+              ) : null}
+            </>
           )}
         </View>
       </Container>
