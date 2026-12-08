@@ -3,7 +3,7 @@ import { Link, usePathname, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MENU } from '../data/menu';
-import { BRAND_NAME, C, HEADER_H, MENU_BG, MENU_CLOSE_DELAY } from '../lib/theme';
+import { BRAND_NAME, C, HEADER_H, MENU_BG, MENU_CLOSE_DELAY, MENU_OPEN_DELAY, MENU_SWITCH_DELAY } from '../lib/theme';
 import { useBreakpoint } from '../lib/useBreakpoint';
 import MegaMenu from './MegaMenu';
 import { webHover } from '../lib/hoverProps';
@@ -37,20 +37,38 @@ export default function Header() {
   const [openKey, setOpenKey] = useState<string | null>(null); // mục menu đang mở (màn hình rộng)
   const [menu, setMenu] = useState(false); // menu mobile
   const [expanded, setExpanded] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null); // hẹn giờ ĐÓNG menu
+  const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null); // hẹn giờ MỞ menu
+  const openKeyRef = useRef<string | null>(null);
+  
+  openKeyRef.current = openKey;
 
   const cancel = useCallback(() => {
-    if (timer.current) {
-      clearTimeout(timer.current);
-      timer.current = null;
-    }
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
   }, []);
-  const openMenu = useCallback((k: string) => { cancel(); setOpenKey(k); }, [cancel]);
-  const closeNow = useCallback(() => { cancel(); setOpenKey(null); }, [cancel]);
-  // Đóng trễ một chút để chuột kịp di từ mục menu xuống ô thả mà không bị tắt
-  const closeLater = useCallback(() => { cancel(); timer.current = setTimeout(() => setOpenKey(null), MENU_CLOSE_DELAY); }, [cancel]);
+  const cancelOpen = useCallback(() => {
+    if (openTimer.current) { clearTimeout(openTimer.current); openTimer.current = null; }
+  }, []);
 
-  useEffect(() => cancel, [cancel]);
+  // Chỉ mở / chuyển menu khi chuột DỪNG trên mục đủ lâu, để chuột lướt ngang qua không làm menu nháy
+  const openMenu = useCallback((k: string) => {
+    cancel();
+    cancelOpen();
+    if (openKeyRef.current === k) return; // đã mở đúng menu này rồi
+    const delay = openKeyRef.current ? MENU_SWITCH_DELAY : MENU_OPEN_DELAY;
+    openTimer.current = setTimeout(() => { openTimer.current = null; setOpenKey(k); }, delay);
+  }, [cancel, cancelOpen]);
+
+  const closeNow = useCallback(() => { cancel(); cancelOpen(); setOpenKey(null); }, [cancel, cancelOpen]);
+
+  // Đóng trễ một chút để chuột kịp di từ mục menu xuống ô thả mà không bị tắt
+  const closeLater = useCallback(() => {
+    cancel();
+    cancelOpen(); // chuột rời đi trước khi hết độ trễ mở → huỷ lệnh mở
+    timer.current = setTimeout(() => setOpenKey(null), MENU_CLOSE_DELAY);
+  }, [cancel, cancelOpen]);
+
+  useEffect(() => () => { cancel(); cancelOpen(); }, [cancel, cancelOpen]);
   useEffect(() => { closeNow(); setMenu(false); }, [pathname, closeNow]);
 
   const active = MENU.find((m) => m.key === openKey && m.columns);

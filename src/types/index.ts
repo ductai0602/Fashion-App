@@ -1,5 +1,7 @@
 export type Gender = 'all' | 'nam' | 'nu';
 export type Status = 'in_stock' | 'pre_order' | 'sale';
+export type PaymentMethod = 'cod' | 'bank_qr' | 'card';
+export type PaymentStatus = 'unpaid' | 'pending' | 'paid' | 'failed' | 'refunded';
 export type OrderStatus = 'pending' | 'confirmed' | 'shipping' | 'done' | 'cancelled';
 
 export type Color = { name: string; hex: string };
@@ -56,5 +58,20 @@ export type Order = {
   discount: number;
   shipping_fee: number;
   total: number;
+  payment_method?: PaymentMethod;
+  payment_status?: PaymentStatus;
   items: OrderItem[];
+};
+
+export type Store = {
+  id: string;
+  name: string;
+  address: string;
+  phone: string | null;
+  hours: string | null;
+  store_type: string;
+  province: string;
+  district: string;
+  lat: number;
+  lng: number;
 };

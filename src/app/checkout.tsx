@@ -1,25 +1,29 @@
-import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import OrderPlaced from '../components/OrderPlaced';
 import { Button, Container, Dashed, Empty, Field, Page } from '../components/ui';
 import { money } from '../lib/format';
+import { PAYMENT_METHODS, PAYMENT_METHOD_LABEL } from '../lib/payment';
 import { C } from '../lib/theme';
 import { useBreakpoint } from '../lib/useBreakpoint';
 import { placeOrder } from '../services/orderService';
 import { useAuth } from '../store/auth';
 import { useCart } from '../store/cart';
+import { PaymentMethod } from '../types';
 
 export default function Checkout() {
-  const router = useRouter();
   const { wide } = useBreakpoint();
   const cart = useCart();
   const { session, name } = useAuth();
   const [form, setForm] = useState({ customer_name: name, phone: '', email: session?.user.email ?? '', address: '', note: '' });
+  const [method, setMethod] = useState<PaymentMethod>('cod');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState('');
+  const [done, setDone] = useState<{ code: string; total: number; method: PaymentMethod } | null>(null);
 
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const methods = PAYMENT_METHODS.filter((m) => m.enabled);
 
   const submit = async () => {
     if (!form.customer_name.trim() || !form.phone.trim() || !form.address.trim()) {
@@ -33,9 +37,9 @@ export default function Checkout() {
     setErr('');
     setBusy(true);
     try {
-      const code = await placeOrder({ ...form, promo_code: cart.promo?.code ?? null, items: cart.items });
+      const res = await placeOrder({ ...form, payment_method: method, promo_code: cart.promo?.code ?? null, items: cart.items, total: cart.total });
       cart.clear();
-      setDone(code);
+      setDone({ code: res.code, total: res.total, method });
     } catch (e) {
       setErr((e as Error).message || 'Đặt hàng thất bại');
     }
@@ -45,13 +49,7 @@ export default function Checkout() {
   if (done) {
     return (
       <Page>
-        <Container style={{ marginTop: 64, alignItems: 'center' }}>
-          <Text style={{ fontSize: 32, fontWeight: '900' }}>CẢM ƠN BẠN ĐÃ ĐẶT HÀNG!</Text>
-          <Text style={{ marginTop: 16, fontSize: 18 }}>Mã đơn hàng của bạn:</Text>
-          <Text style={{ fontSize: 34, fontWeight: '900', color: C.orange, marginVertical: 8 }}>{done}</Text>
-          <Text style={{ color: C.muted, textAlign: 'center', maxWidth: 480 }}>Dùng mã đơn và số điện thoại để tra cứu tình trạng đơn hàng.</Text>
-          <Button label="Tiếp tục mua sắm" style={{ marginTop: 28 }} onPress={() => router.replace('/products')} />
-        </Container>
+        <OrderPlaced code={done.code} total={done.total} method={done.method} autoPay />
       </Page>
     );
   }
@@ -69,9 +67,25 @@ export default function Checkout() {
           <Field label="Email" value={form.email} onChangeText={set('email')} keyboardType="email-address" autoCapitalize="none" />
           <Field label="Địa chỉ nhận hàng" value={form.address} onChangeText={set('address')} />
           <Field label="Ghi chú" value={form.note} onChangeText={set('note')} multiline />
-          <Text style={{ color: C.muted }}>Thanh toán khi nhận hàng (COD).</Text>
+
+          <Text style={[s.h, { marginTop: 20 }]}>PHƯƠNG THỨC THANH TOÁN</Text>
+          <View style={s.hr} />
+          {methods.map((m) => {
+            const on = method === m.key;
+            return (
+              <Pressable key={m.key} onPress={() => setMethod(m.key)} style={[s.method, on && s.methodOn]}>
+                <View style={[s.radio, on && s.radioOn]}>{on ? <View style={s.dot} /> : null}</View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.mTitle}>{m.title}</Text>
+                  <Text style={s.mDesc}>{m.desc}</Text>
+                </View>
+                <Ionicons name={m.icon as keyof typeof Ionicons.glyphMap} size={26} color={on ? C.orange : '#888'} />
+              </Pressable>
+            );
+          })}
           {err ? <Text style={{ color: C.red, marginTop: 10 }}>{err}</Text> : null}
         </View>
+
         <View style={[s.sum, wide && { width: 440 }]}>
           <Text style={s.h}>ĐƠN HÀNG</Text>
           <View style={s.hr} />
@@ -85,13 +99,14 @@ export default function Checkout() {
           <Line l="Tạm tính" v={money(cart.subtotal)} />
           <Line l="Giảm" v={money(cart.discount)} />
           <Line l="Phí vận chuyển" v={cart.shipping ? money(cart.shipping) : 'Miễn phí'} />
+          <Line l="Thanh toán" v={PAYMENT_METHOD_LABEL[method]} />
           <Dashed />
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text style={{ fontSize: 20, fontWeight: '800' }}>TỔNG</Text>
             <Text style={{ fontSize: 24, fontWeight: '800' }}>{money(cart.total)}</Text>
           </View>
           <Text style={{ fontSize: 12, color: C.muted, marginTop: 6 }}>Giá cuối cùng được máy chủ xác nhận khi đặt hàng.</Text>
-          <Button label="Đặt hàng" variant="orange" loading={busy} style={{ marginTop: 20 }} onPress={submit} />
+          <Button label={method === 'card' ? 'Đặt hàng và thanh toán' : 'Đặt hàng'} variant="orange" loading={busy} style={{ marginTop: 20 }} onPress={submit} />
         </View>
       </Container>
     </Page>
@@ -100,9 +115,9 @@ export default function Checkout() {
 
 function Line({ l, v }: { l: string; v: string }) {
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8, gap: 12 }}>
       <Text style={{ color: '#666', fontSize: 16 }}>{l}</Text>
-      <Text style={{ color: '#666', fontSize: 16 }}>{v}</Text>
+      <Text style={{ color: '#666', fontSize: 16, flexShrink: 1, textAlign: 'right' }}>{v}</Text>
     </View>
   );
 }
@@ -111,4 +126,11 @@ const s = StyleSheet.create({
   h: { fontSize: 22, fontWeight: '800' },
   hr: { borderTopWidth: 2, borderTopColor: C.black, marginTop: 12, marginBottom: 20 },
   sum: { backgroundColor: C.panel, padding: 24, alignSelf: 'flex-start', width: '100%' },
+  method: { flexDirection: 'row', alignItems: 'center', gap: 14, borderWidth: 1, borderColor: C.border, padding: 14, marginBottom: 10 },
+  methodOn: { borderColor: C.orange, backgroundColor: '#fff6f2' },
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: '#999', alignItems: 'center', justifyContent: 'center' },
+  radioOn: { borderColor: C.orange },
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.orange },
+  mTitle: { fontSize: 16, fontWeight: '800', color: C.black },
+  mDesc: { fontSize: 13, color: C.muted, marginTop: 2 },
 });
